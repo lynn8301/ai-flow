@@ -1,0 +1,32 @@
+# Development environment configuration
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:mem:aiflow;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+order:
+  dedup:
+    ttl-seconds: 5
+
+# Example external domain configurations (read by adapter domain components)
+external:
+  # example-domain:
+  #   base-url: https://dev-api.example.com
+  #   timeout-ms: 5000

@@ -1,0 +1,19 @@
+# Production environment configuration
+spring:
+  config:
+    activate:
+      on-profile: prod
+  data:
+    redis:
+      host: ${REDIS_HOST:redis-prod}
+      port: ${REDIS_PORT:6379}
+
+order:
+  dedup:
+    ttl-seconds: 5
+
+# Example external domain configurations (read by adapter domain components)
+external:
+  # example-domain:
+  #   base-url: https://api.example.com
+  #   timeout-ms: 5000

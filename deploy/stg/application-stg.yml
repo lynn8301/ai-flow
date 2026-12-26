@@ -1,0 +1,19 @@
+# Staging environment configuration
+spring:
+  config:
+    activate:
+      on-profile: stg
+  data:
+    redis:
+      host: ${REDIS_HOST:redis-stg}
+      port: ${REDIS_PORT:6379}
+
+order:
+  dedup:
+    ttl-seconds: 5
+
+# Example external domain configurations (read by adapter domain components)
+external:
+  # example-domain:
+  #   base-url: https://stg-api.example.com
+  #   timeout-ms: 5000
