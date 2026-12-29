@@ -3,7 +3,7 @@
 本文件定義 `ai-flow` 專案的開發規範與 AI 協作準則。所有程式碼修改與新增皆須遵守以下規則。
 
 ## 1. 技術棧與架構
-* **語言與框架**：Java 21 / Spring Boot（Maven Multi-Module）+ Lombok
+* **語言與框架**：Java 21 / Spring Boot 4.2.1（Maven Multi-Module、Jackson 3：`tools.jackson.*`、JUnit 6）+ Lombok
 * **相依注入與 Lombok 慣例**：
   * Spring Bean 的建構子注入優先使用 Lombok 的 **`@RequiredArgsConstructor`** 搭配 `private final` 欄位（除非建構子含自訂初始化邏輯或多載建構子）。
   * 含欄位的 Enum 統一使用 Lombok 的 **`@Getter`** 與 **`@RequiredArgsConstructor`**，不手動撰寫建構子與 Getter。
@@ -16,13 +16,16 @@
   ```text
   ai-flow/
   ├── AGENTS.md                        # 開發規範
+  ├── README.md                        # 專案說明與 Quick Start
   ├── pom.xml                          # 父專案建置檔（統一控管套件版本）
+  ├── .agents/skills/                  # 專案專屬 4 階段開發 Skills（step1 ~ step4）
   ├── docs/                            # 規格與開發文件
   │   ├── FLOW.md                      # AI 開發流程與各階段 Prompt 範本
   │   ├── spec-template.md             # Spec 範本
-  │   └── superpowers/
-  │       ├── specs/                   # 設計規格書（Brainstorming 產出）
-  │       └── plans/                   # 實作計畫（Writing Plans 產出）
+  │   ├── superpowers/
+  │   │   ├── specs/                   # 設計規格書（Brainstorming 產出）
+  │   │   └── plans/                   # 實作計畫（Writing Plans 產出）
+  │   └── handoffs/                    # 交接紀錄與 AI 犯錯清單
   ├── deploy/                          # 環境設定檔（dev / stg / prod）
   │   ├── dev/
   │   ├── stg/
@@ -53,6 +56,7 @@
 ## 2. 資料存取（Repository）規範
 * **預設使用 `JpaRepository`**：Repository 層統一繼承 Spring Data JPA 的 `JpaRepository`。
 * **查詢策略與效能權衡**：實作資料查詢時，**優先評估是否能透過 `JpaRepository` 既有方法或查詢機制達成**；若有明顯效能考量或複雜查詢需求，再改用**原生 SQL（Native SQL）**處理。
+* **原生 SQL 異動快取同步**：使用原生 SQL 執行 `UPDATE` / `DELETE` 異動時，須搭配 **`@Modifying(clearAutomatically = true, flushAutomatically = true)`**，避免同交易內讀到過期的 JPA 一級快取。
 
 ## 3. 命名規範
 * **Method 命名**：所有方法名稱必須採用**小駝峰式命名（lowerCamelCase）**，例如：`getUserById`、`validateOrderRequest`、`calculateTotalAmount`。

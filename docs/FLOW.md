@@ -70,7 +70,7 @@ flowchart LR
 > 本步驟已封裝為專案 Skill（`.agents/skills/step4-handoff/SKILL.md`），不需手動貼長指令，直接說下面任一句即可觸發：
 
 ```text
-幫我整理 handoff（或：step4-handoff）
+/step4-handoff（或：幫我整理 handoff）
 ```
 
 * **何時使用 `step4-handoff`**：

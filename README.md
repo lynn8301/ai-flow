@@ -13,10 +13,24 @@
 ---
 
 ## 前置環境需求（Prerequisites）
+
+### 必要環境（編譯、測試與本機啟動）
 * **JDK**：Java 21（建議 OpenJDK 21+）
-* **建置工具**：Apache Maven 3.9+
-* **快取服務**：Redis（`dev` 環境預設連線 `localhost:6379`）
+* **建置工具**：Apache Maven 3.9+（多模組建置與執行 JUnit 6 測試）
+* **快取服務**：Redis（`dev` 環境預設連線 `localhost:6379`；可透過 Homebrew、Docker 或官方原始碼啟動）
   * 提醒：若本機未啟動 Redis，呼叫建立訂單 API 會依 Fail-Closed 策略回傳 `503 DEDUP_SERVICE_UNAVAILABLE`。
+* **版本控管**：Git（用於版控與階段 4 `git diff` 審查）
+
+### IDE 設定（Lombok 支援）
+* 本專案使用 Lombok（`@Slf4j`、`@RequiredArgsConstructor`、`@Getter`、`@Data`、`@Builder`），請確認 IDE 已啟用 Annotation Processing：
+  * **IntelliJ IDEA**：*Settings → Build, Execution, Deployment → Compiler → Annotation Processors → Enable annotation processing*
+  * **VS Code / Antigravity**：安裝 *Extension Pack for Java*（搭配 Lombok 支援）
+
+### 本機實測與 AI 協作工具（選用）
+* **`curl` 與 `openssl`**（macOS / Linux 內建）：Quick Start 範例用於計算支付 Callback 的 HMAC-SHA256 `X-Signature` 並發送測試請求。
+* **Superpowers 插件**（Antigravity Marketplace：`Superpowers`）：若要使用 `docs/FLOW.md` 與 `.agents/skills/step1`～`step4` 四階段 AI 開發工作流，需先安裝此插件。
+
+> 註：H2、`spring-boot-h2console`、Lombok、Spring Data Redis 等 Java 相依套件均由 Maven `pom.xml` 自動管理下載，無需手動安裝。
 
 ---
 
