@@ -6,7 +6,7 @@
 
 ## 技術棧
 * **語言與框架**：Java 21、Spring Boot 4.2.1、Maven Multi-Module、Lombok
-* **資料與快取**：Spring Data JPA（預設 `JpaRepository`，效能／併發考量採原生 SQL）、H2（`dev` 本機暫用）、Spring Data Redis
+* **資料與快取**：Spring Data JPA（預設 `JpaRepository`，效能／併發考量採原生 SQL）、H2 + `spring-boot-h2console`（`dev` 本機暫用）、Spring Data Redis
 * **外部 API 呼叫**：JDK 內建 `java.net.http.HttpClient`（封裝於 `adapter` 模組，禁用 `RestTemplate`）
 * **測試**：JUnit 6（聚焦 `service/` 與 `domain/` 核心商業邏輯單元測試）
 
