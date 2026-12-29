@@ -1,7 +1,7 @@
 package com.aiflow.adapter.core;
 
 import com.aiflow.adapter.enums.ExternalDomainEnum;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

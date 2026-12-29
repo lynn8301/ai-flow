@@ -5,10 +5,18 @@
 ---
 
 ## 技術棧
-* **語言與框架**：Java 21、Spring Boot 3.4.3、Maven Multi-Module、Lombok
+* **語言與框架**：Java 21、Spring Boot 4.2.1、Maven Multi-Module、Lombok
 * **資料與快取**：Spring Data JPA（預設 `JpaRepository`，效能／併發考量採原生 SQL）、H2（`dev` 本機暫用）、Spring Data Redis
 * **外部 API 呼叫**：JDK 內建 `java.net.http.HttpClient`（封裝於 `adapter` 模組，禁用 `RestTemplate`）
 * **測試**：JUnit 5（聚焦 `service/` 與 `domain/` 核心商業邏輯單元測試）
+
+---
+
+## 前置環境需求（Prerequisites）
+* **JDK**：Java 21（建議 OpenJDK 21+）
+* **建置工具**：Apache Maven 3.9+
+* **快取服務**：Redis（`dev` 環境預設連線 `localhost:6379`）
+  * 提醒：若本機未啟動 Redis，呼叫建立訂單 API 會依 Fail-Closed 策略回傳 `503 DEDUP_SERVICE_UNAVAILABLE`。
 
 ---
 
@@ -65,18 +73,40 @@ mvn -o test
 ```
 目前涵蓋 `adapter`（6 項）與 `flow-service`（17 項），共 23 項核心商業邏輯單元測試。
 
-### 2. 啟動 `flow-service`（`dev` 環境）
-> 前置提醒：呼叫建立訂單 API 時會連線至 `deploy/dev/application-dev.yml` 設定的本機 Redis（`localhost:6379`）；若未啟動 Redis，防重鎖會依 Fail-Closed 原則回傳 `503 DEDUP_SERVICE_UNAVAILABLE`。
+### 2. 5 分鐘跑通 Quick Start（`dev` 環境）
 
-* **IDE 啟動**：直接執行 `services/flow-service/src/main/java/com/aiflow/flow/FlowServiceApplication.java`（預設 `SPRING_PROFILES_ACTIVE=dev`）。
-* **終端機啟動**：
-  ```bash
-  mvn install -DskipTests
-  mvn spring-boot:run -pl services/flow-service
-  ```
-* **H2 Console（`dev` 環境）**：啟動後可開啟 `http://localhost:8080/h2-console`
-  * JDBC URL：`jdbc:h2:mem:aiflow`
-  * User Name：`sa`（密碼留空）
+1. **啟動本機 Redis**（確保 `localhost:6379` 可連線，例如 `redis-server --bind 127.0.0.1 --port 6379`）。
+2. **啟動 `flow-service`**（預設 `SPRING_PROFILES_ACTIVE=dev`）：
+   * **IDE 啟動**：直接執行 `services/flow-service/src/main/java/com/aiflow/flow/FlowServiceApplication.java`。
+   * **終端機啟動**：
+     ```bash
+     mvn install -DskipTests
+     mvn spring-boot:run -pl services/flow-service
+     ```
+3. **於 H2 Console 寫入一筆測試庫存**：
+   * 瀏覽器開啟 `http://localhost:8080/h2-console`（JDBC URL：`jdbc:h2:mem:aiflow`，User Name：`sa`，密碼留空）。
+   * 執行以下 SQL 建立測試商品 `PROD-001`（庫存 5）：
+     ```sql
+     INSERT INTO inventory (product_id, available_stock, updated_at)
+     VALUES ('PROD-001', 5, CURRENT_TIMESTAMP);
+     ```
+4. **使用 `curl` 實測建立訂單與支付 Callback**：
+   ```bash
+   # (1) 建立訂單（成功回傳 201 Created；5 秒內重送同一指令將回傳 409 DUPLICATE_ORDER_REQUEST）
+   curl -i -X POST http://localhost:8080/api/v1/orders \
+     -H "Content-Type: application/json" \
+     -d '{"userId":"USER-001","productId":"PROD-001","quantity":2}'
+
+   # (2) 測試庫存不足（庫存剩 3，買 4 會回傳 409 INSUFFICIENT_STOCK）
+   curl -i -X POST http://localhost:8080/api/v1/orders \
+     -H "Content-Type: application/json" \
+     -d '{"userId":"USER-002","productId":"PROD-001","quantity":4}'
+
+   # (3) 模擬支付 Callback（將 <ORDER_NO> 換成步驟 1 回傳的 orderNo；paymentStatus 可填 SUCCESS 或 FAILED）
+   curl -i -X POST http://localhost:8080/api/v1/orders/<ORDER_NO>/payment-callback \
+     -H "Content-Type: application/json" \
+     -d '{"paymentStatus":"SUCCESS"}'
+   ```
 
 ---
 
