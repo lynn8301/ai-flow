@@ -10,7 +10,7 @@ public interface InventoryRepository extends JpaRepository<InventoryEntity, Long
 
     boolean existsByProductId(String productId);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "UPDATE inventory " +
                     "SET available_stock = available_stock - :quantity, updated_at = CURRENT_TIMESTAMP " +
@@ -19,7 +19,7 @@ public interface InventoryRepository extends JpaRepository<InventoryEntity, Long
     )
     int deductStock(@Param("productId") String productId, @Param("quantity") int quantity);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "UPDATE inventory " +
                     "SET available_stock = available_stock + :quantity, updated_at = CURRENT_TIMESTAMP " +

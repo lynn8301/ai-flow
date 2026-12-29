@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
@@ -31,8 +32,8 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final InventoryRepository inventoryRepository;
     private final OrderDedupLockService orderDedupLockService;
+    private final TransactionOperations transactionOperations;
 
-    @Transactional
     public OrderResponse createOrder(CreateOrderRequest request) {
         if (ObjectUtils.isEmpty(request)) {
             log.error("Create order request is null");
@@ -52,40 +53,9 @@ public class OrderService {
         }
 
         try {
-            int updatedRows = inventoryRepository.deductStock(productId, quantity);
-            if (updatedRows == 0) {
-                orderDedupLockService.releaseLock(dedupKey);
-                if (!inventoryRepository.existsByProductId(productId)) {
-                    log.error("Product inventory not found: productId={}", productId);
-                    throw new OrderBusinessException(OrderErrorCodeEnum.PRODUCT_NOT_FOUND,
-                            "Product inventory not found: " + productId);
-                }
-                log.error("Insufficient stock for productId={}, requestedQuantity={}", productId, quantity);
-                throw new OrderBusinessException(OrderErrorCodeEnum.INSUFFICIENT_STOCK,
-                        "Insufficient stock for product: " + productId);
-            }
-
-            String orderNo = generateOrderNo();
-            OrderEntity order = OrderEntity.builder()
-                    .orderNo(orderNo)
-                    .userId(userId)
-                    .productId(productId)
-                    .quantity(quantity)
-                    .status(OrderStatusEnum.PENDING_PAYMENT)
-                    .build();
-            OrderEntity savedOrder = orderRepository.save(order);
-
-            log.info("Order created successfully: orderNo={}, userId={}, productId={}, quantity={}",
-                    savedOrder.getOrderNo(), savedOrder.getUserId(), savedOrder.getProductId(), savedOrder.getQuantity());
-
-            return OrderResponse.builder()
-                    .orderNo(savedOrder.getOrderNo())
-                    .userId(savedOrder.getUserId())
-                    .productId(savedOrder.getProductId())
-                    .quantity(savedOrder.getQuantity())
-                    .status(savedOrder.getStatus())
-                    .build();
+            return transactionOperations.execute(status -> deductStockAndSaveOrder(userId, productId, quantity));
         } catch (OrderBusinessException ex) {
+            orderDedupLockService.releaseLock(dedupKey);
             throw ex;
         } catch (Exception ex) {
             orderDedupLockService.releaseLock(dedupKey);
@@ -93,6 +63,41 @@ public class OrderService {
                     userId, productId, quantity, ex);
             throw ex;
         }
+    }
+
+    private OrderResponse deductStockAndSaveOrder(String userId, String productId, int quantity) {
+        int updatedRows = inventoryRepository.deductStock(productId, quantity);
+        if (updatedRows == 0) {
+            if (!inventoryRepository.existsByProductId(productId)) {
+                log.error("Product inventory not found: productId={}", productId);
+                throw new OrderBusinessException(OrderErrorCodeEnum.PRODUCT_NOT_FOUND,
+                        "Product inventory not found: " + productId);
+            }
+            log.error("Insufficient stock for productId={}, requestedQuantity={}", productId, quantity);
+            throw new OrderBusinessException(OrderErrorCodeEnum.INSUFFICIENT_STOCK,
+                    "Insufficient stock for product: " + productId);
+        }
+
+        String orderNo = generateOrderNo();
+        OrderEntity order = OrderEntity.builder()
+                .orderNo(orderNo)
+                .userId(userId)
+                .productId(productId)
+                .quantity(quantity)
+                .status(OrderStatusEnum.PENDING_PAYMENT)
+                .build();
+        OrderEntity savedOrder = orderRepository.save(order);
+
+        log.info("Order created successfully: orderNo={}, userId={}, productId={}, quantity={}",
+                savedOrder.getOrderNo(), savedOrder.getUserId(), savedOrder.getProductId(), savedOrder.getQuantity());
+
+        return OrderResponse.builder()
+                .orderNo(savedOrder.getOrderNo())
+                .userId(savedOrder.getUserId())
+                .productId(savedOrder.getProductId())
+                .quantity(savedOrder.getQuantity())
+                .status(savedOrder.getStatus())
+                .build();
     }
 
     @Transactional

@@ -14,6 +14,7 @@ public enum OrderErrorCodeEnum {
     DUPLICATE_ORDER_REQUEST(HttpStatus.CONFLICT, "Duplicate order request detected"),
     INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "Insufficient product stock"),
     INVALID_ORDER_STATUS(HttpStatus.CONFLICT, "Order status does not allow this transition"),
+    INVALID_CALLBACK_SIGNATURE(HttpStatus.UNAUTHORIZED, "Invalid payment callback signature"),
     DEDUP_SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Order deduplication service unavailable");
 
     private final HttpStatus httpStatus;

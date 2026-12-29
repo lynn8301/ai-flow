@@ -12,6 +12,11 @@ order:
   dedup:
     ttl-seconds: 5
 
+payment:
+  callback:
+    secret: ${PAYMENT_CALLBACK_SECRET:}
+    allowed-skew-seconds: 300
+
 # Example external domain configurations (read by adapter domain components)
 external:
   # example-domain:

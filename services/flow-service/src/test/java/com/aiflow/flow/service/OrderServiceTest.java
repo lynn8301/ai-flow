@@ -12,9 +12,14 @@ import com.aiflow.flow.repository.InventoryRepository;
 import com.aiflow.flow.repository.OrderRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -26,17 +31,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OrderServiceTest {
 
+    private List<String> eventLog;
     private FakeOrderStore orderStore;
     private FakeInventoryStore inventoryStore;
     private StubOrderDedupLockService dedupLockService;
+    private StubTransactionOperations transactionOperations;
     private OrderService orderService;
 
     @BeforeEach
     void setUp() {
+        eventLog = new ArrayList<>();
         orderStore = new FakeOrderStore();
         inventoryStore = new FakeInventoryStore();
-        dedupLockService = new StubOrderDedupLockService();
-        orderService = new OrderService(orderStore.asRepository(), inventoryStore.asRepository(), dedupLockService);
+        dedupLockService = new StubOrderDedupLockService(eventLog);
+        transactionOperations = new StubTransactionOperations(eventLog);
+        orderService = new OrderService(
+                orderStore.asRepository(),
+                inventoryStore.asRepository(),
+                dedupLockService,
+                transactionOperations
+        );
     }
 
     @Test
@@ -57,7 +71,33 @@ class OrderServiceTest {
         assertEquals(8, inventoryStore.getStock("PROD-001"));
         assertEquals(1, dedupLockService.acquireCount);
         assertEquals(0, dedupLockService.releaseCount);
+        assertEquals(1, transactionOperations.callCount);
         assertTrue(orderStore.ordersByNo.containsKey(response.getOrderNo()));
+    }
+
+    @Test
+    void shouldAcquireRedisLockBeforeOpeningDbTransaction() {
+        inventoryStore.setStock("PROD-001", 10);
+
+        orderService.createOrder(CreateOrderRequest.builder()
+                .userId("USER-001")
+                .productId("PROD-001")
+                .quantity(1)
+                .build());
+
+        assertEquals(List.of("REDIS_ACQUIRE", "TX_BEGIN", "TX_COMMIT"), eventLog);
+    }
+
+    @Test
+    void shouldReleaseLockWhenTransactionCommitFails() {
+        inventoryStore.setStock("PROD-001", 10);
+        transactionOperations.throwOnCommit = true;
+
+        assertThrows(RuntimeException.class,
+                () -> orderService.createOrder(new CreateOrderRequest("USER-001", "PROD-001", 2)));
+
+        assertEquals(1, dedupLockService.releaseCount);
+        assertEquals(List.of("REDIS_ACQUIRE", "TX_BEGIN", "REDIS_RELEASE"), eventLog);
     }
 
     @Test
@@ -71,6 +111,7 @@ class OrderServiceTest {
         assertEquals(OrderErrorCodeEnum.DUPLICATE_ORDER_REQUEST, ex.getErrorCode());
         assertEquals(10, inventoryStore.getStock("PROD-001"));
         assertEquals(0, dedupLockService.releaseCount);
+        assertEquals(0, transactionOperations.callCount);
         assertTrue(orderStore.ordersByNo.isEmpty());
     }
 
@@ -84,6 +125,7 @@ class OrderServiceTest {
 
         assertEquals(OrderErrorCodeEnum.DEDUP_SERVICE_UNAVAILABLE, ex.getErrorCode());
         assertEquals(10, inventoryStore.getStock("PROD-001"));
+        assertEquals(0, transactionOperations.callCount);
         assertTrue(orderStore.ordersByNo.isEmpty());
     }
 
@@ -136,6 +178,7 @@ class OrderServiceTest {
         assertEquals(OrderErrorCodeEnum.INVALID_REQUEST, zeroQty.getErrorCode());
 
         assertEquals(0, dedupLockService.acquireCount);
+        assertEquals(0, transactionOperations.callCount);
     }
 
     @Test
@@ -222,20 +265,46 @@ class OrderServiceTest {
         assertEquals(OrderErrorCodeEnum.ORDER_NOT_FOUND, ex.getErrorCode());
     }
 
+    private static class StubTransactionOperations implements TransactionOperations {
+
+        private final List<String> eventLog;
+        int callCount = 0;
+        boolean throwOnCommit = false;
+
+        StubTransactionOperations(List<String> eventLog) {
+            this.eventLog = eventLog;
+        }
+
+        @Override
+        public <T> T execute(TransactionCallback<T> action) {
+            callCount++;
+            eventLog.add("TX_BEGIN");
+            T result = action.doInTransaction(new SimpleTransactionStatus());
+            if (throwOnCommit) {
+                throw new RuntimeException("Simulated DB commit failure");
+            }
+            eventLog.add("TX_COMMIT");
+            return result;
+        }
+    }
+
     private static class StubOrderDedupLockService extends OrderDedupLockService {
 
+        private final List<String> eventLog;
         boolean nextAcquireResult = true;
         boolean throwUnavailableOnAcquire = false;
         int acquireCount = 0;
         int releaseCount = 0;
 
-        StubOrderDedupLockService() {
+        StubOrderDedupLockService(List<String> eventLog) {
             super(null);
+            this.eventLog = eventLog;
         }
 
         @Override
         public boolean tryAcquireLock(String dedupKey) {
             acquireCount++;
+            eventLog.add("REDIS_ACQUIRE");
             if (throwUnavailableOnAcquire) {
                 throw new OrderBusinessException(OrderErrorCodeEnum.DEDUP_SERVICE_UNAVAILABLE);
             }
@@ -245,6 +314,7 @@ class OrderServiceTest {
         @Override
         public void releaseLock(String dedupKey) {
             releaseCount++;
+            eventLog.add("REDIS_RELEASE");
         }
     }
 

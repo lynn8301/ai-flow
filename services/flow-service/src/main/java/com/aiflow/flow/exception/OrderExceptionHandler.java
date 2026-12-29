@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import tools.jackson.core.JacksonException;
 
 @Slf4j
 @RestControllerAdvice
@@ -24,8 +25,8 @@ public class OrderExceptionHandler {
                         .build());
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex) {
+    @ExceptionHandler({HttpMessageNotReadableException.class, JacksonException.class})
+    public ResponseEntity<ErrorResponse> handleUnreadableMessage(Exception ex) {
         log.error("Malformed order request payload", ex);
         return ResponseEntity.status(OrderErrorCodeEnum.INVALID_REQUEST.getHttpStatus())
                 .body(ErrorResponse.builder()

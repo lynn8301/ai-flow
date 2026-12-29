@@ -8,7 +8,7 @@
 * **語言與框架**：Java 21、Spring Boot 4.2.1、Maven Multi-Module、Lombok
 * **資料與快取**：Spring Data JPA（預設 `JpaRepository`，效能／併發考量採原生 SQL）、H2（`dev` 本機暫用）、Spring Data Redis
 * **外部 API 呼叫**：JDK 內建 `java.net.http.HttpClient`（封裝於 `adapter` 模組，禁用 `RestTemplate`）
-* **測試**：JUnit 5（聚焦 `service/` 與 `domain/` 核心商業邏輯單元測試）
+* **測試**：JUnit 6（聚焦 `service/` 與 `domain/` 核心商業邏輯單元測試）
 
 ---
 
@@ -27,9 +27,9 @@ ai-flow/
 ├── AGENTS.md                        # AI 與團隊開發規範（技術棧、Lombok、Log、禁止事項）
 ├── pom.xml                          # 父專案建置檔（統一控管版本與 Lombok 設定）
 ├── deploy/                          # 各環境設定檔（不於 adapter 內建立 Properties）
-│   ├── dev/application-dev.yml      # 開發環境（H2 + Redis + 防重 TTL）
-│   ├── stg/application-stg.yml      # 測試環境
-│   └── prod/application-prod.yml    # 正式環境
+│   ├── dev/application-dev.yml      # 開發環境（H2 + Redis + 防重 TTL + Callback 驗簽設定）
+│   ├── stg/application-stg.yml      # 測試環境（需注入 REDIS_HOST / PAYMENT_CALLBACK_SECRET）
+│   └── prod/application-prod.yml    # 正式環境（需注入 REDIS_HOST / PAYMENT_CALLBACK_SECRET）
 ├── adapter/                         # 通用外部 API 呼叫模組（java.net.http.HttpClient）
 │   └── src/main/java/com/aiflow/adapter/
 │       ├── enums/                   # ExternalDomainEnum
@@ -71,7 +71,7 @@ mvn test
 # 若相依套件皆已快取，可使用離線模式加速：
 mvn -o test
 ```
-目前涵蓋 `adapter`（6 項）與 `flow-service`（17 項），共 23 項核心商業邏輯單元測試。
+目前涵蓋 `adapter`（6 項）與 `flow-service`（25 項），共 31 項核心商業邏輯與安全驗簽單元測試。
 
 ### 2. 5 分鐘跑通 Quick Start（`dev` 環境）
 
@@ -102,10 +102,16 @@ mvn -o test
      -H "Content-Type: application/json" \
      -d '{"userId":"USER-002","productId":"PROD-001","quantity":4}'
 
-   # (3) 模擬支付 Callback（將 <ORDER_NO> 換成步驟 1 回傳的 orderNo；paymentStatus 可填 SUCCESS 或 FAILED）
-   curl -i -X POST http://localhost:8080/api/v1/orders/<ORDER_NO>/payment-callback \
+   # (3) 模擬支付 Callback（須帶 X-Timestamp 與 HMAC-SHA256 X-Signature；將 <ORDER_NO> 換成步驟 1 回傳的 orderNo）
+   ORDER_NO="<ORDER_NO>"
+   BODY='{"paymentStatus":"SUCCESS"}'
+   TS=$(date +%s)
+   SIG=$(printf '%s.%s.%s' "$TS" "$ORDER_NO" "$BODY" | openssl dgst -sha256 -hmac "dev-callback-secret-change-me" | awk '{print $NF}')
+   curl -i -X POST "http://localhost:8080/api/v1/orders/${ORDER_NO}/payment-callback" \
      -H "Content-Type: application/json" \
-     -d '{"paymentStatus":"SUCCESS"}'
+     -H "X-Timestamp: ${TS}" \
+     -H "X-Signature: ${SIG}" \
+     -d "$BODY"
    ```
 
 ---
@@ -136,7 +142,10 @@ mvn -o test
 
 ### 2. 支付結果 Callback
 * `POST /api/v1/orders/{orderNo}/payment-callback`（成功回傳 `200 OK`）
-* `SUCCESS` 轉為 `PAID`；`FAILED` 轉為 `PAYMENT_FAILED` 並原子回補庫存；重複 Callback 拒絕回傳 `409 INVALID_ORDER_STATUS` 且不重複回補。
+* **必要安全 Header**：
+  * `X-Timestamp`：Unix Epoch 秒數（容許時間誤差預設 ±300 秒，防重放攻擊）
+  * `X-Signature`：`HMAC-SHA256(secret, "<X-Timestamp>.<orderNo>.<rawBody>")` 小寫 Hex 字串（`dev` 預設測試密鑰見 `deploy/dev/application-dev.yml`；`stg`/`prod` 透過環境變數 `PAYMENT_CALLBACK_SECRET` 注入，未設定則 Fail-Closed 拒絕）
+* `SUCCESS` 轉為 `PAID`；`FAILED` 轉為 `PAYMENT_FAILED` 並原子回補庫存；重複 Callback 拒絕回傳 `409 INVALID_ORDER_STATUS` 且不重複回補；驗簽失敗或過期回傳 `401 INVALID_CALLBACK_SIGNATURE`。
 
 ```json
 // Request
@@ -150,6 +159,27 @@ mvn -o test
   "status": "PAID"
 }
 ```
+
+### 3. 統一錯誤回應格式與錯誤碼對照
+所有業務與驗證錯誤皆回傳 `{"code": "<OrderErrorCodeEnum>", "message": "<說明>"}`：
+
+| HTTP Status | `code` | 觸發情境 |
+| :---: | :--- | :--- |
+| `400` | `INVALID_REQUEST` | 參數空白、`quantity <= 0`、JSON 格式或 Enum 值不合法 |
+| `401` | `INVALID_CALLBACK_SIGNATURE` | 缺少 `X-Timestamp` / `X-Signature`、時間戳超過 ±300 秒、簽章不符，或環境未設定 `PAYMENT_CALLBACK_SECRET`（Fail-Closed） |
+| `404` | `PRODUCT_NOT_FOUND` | 查無該商品的庫存紀錄 |
+| `404` | `ORDER_NOT_FOUND` | 查無該 `orderNo` 訂單 |
+| `409` | `DUPLICATE_ORDER_REQUEST` | 防重時間窗（預設 5 秒）內重複送出相同下單請求 |
+| `409` | `INSUFFICIENT_STOCK` | 商品庫存不足 |
+| `409` | `INVALID_ORDER_STATUS` | 訂單非 `PENDING_PAYMENT` 狀態（例如重複收到支付 Callback） |
+| `503` | `DEDUP_SERVICE_UNAVAILABLE` | Redis 防重服務異常（Fail-Closed 拒絕下單） |
+
+---
+
+## 安全與交易設計重點
+* **支付 Callback 驗簽防重放**：於 `OrderController` 接收原始 `rawBody` 後，先交由 `PaymentCallbackVerifier` 驗證 `X-Timestamp`（±300 秒）與 `HMAC-SHA256`（`MessageDigest.isEqual` 常數時間比對），通過後才反序列化進入業務層；`stg` / `prod` 未注入 `PAYMENT_CALLBACK_SECRET` 時強制拒絕（Fail-Closed）。
+* **Redis 鎖與 DB 交易邊界分離**：`OrderService.createOrder` 先在 DB 交易外取得 Redis 防重鎖，再以 `TransactionOperations` 僅包覆最小範圍的 DB 寫入（原生 SQL 原子扣庫存 + 儲存訂單）；若業務驗證失敗或 DB Commit 拋出例外，外層統一釋放 Redis 鎖，避免 DB 連線被 Redis I/O 拖長佔用。
+* **JPA 快取同步**：`InventoryRepository` 的原生 SQL 庫存扣減與回補均啟用 `@Modifying(clearAutomatically = true, flushAutomatically = true)`，避免同交易內讀到過期的一級快取庫存。
 
 ---
 
