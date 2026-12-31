@@ -39,24 +39,26 @@ flowchart LR
 ```
 
 * **自動觸發行為**：AI 會自動套用 `step1-new-feature-spec` Skill，依序讀取 `AGENTS.md` → 啟動 Superpowers `brainstorming` 一問一答釐清需求與方案權衡 → 定案後套用 `docs/spec-template.md` 產出 Spec 到 `docs/superpowers/specs/`（核准前不會寫任何程式碼）。
-* **手動指定（備用）**：若想強制指定或做更深度訪談，也可以寫「用 `step1-new-feature-spec` 開發...」或搭配 `/grill-me`。
+* **手動指定（備用）**：若想強制指定，也可以直接輸入 `/step1-new-feature-spec` 或「用 `step1-new-feature-spec` 開發...」。
 
 ### 階段 2：核准 Spec → 產出實作計畫（自動觸發 `step2-writing-plans` Skill）
 > 確認 Spec 中的 **API 介面契約**、**資料查詢策略** 與 **預計異動檔案清單** 無誤後，直接輸入：
 
 ```text
-/step2-writing-plans（或：執行 step2 / Spec 核准通過，請產出計畫）
+/step2-writing-plans
 ```
 
+* **自然語言替代說法**：`執行 step2`、`Spec 核准通過，請產出計畫`。
 * **自動觸發行為**：AI 會將 Spec 標記為 `Approved`，呼叫 Superpowers `writing-plans` 產出細顆粒度實作計畫到 `docs/superpowers/plans/`，並請你確認執行方式（Native / Subagent-driven）。
 
 ### 階段 3：核准計畫 → 開始 TDD 實作（自動觸發 `step3-tdd-implement` Skill）
 > 確認 Plan 步驟合理後，直接輸入：
 
 ```text
-/step3-tdd-implement（或：執行 step3 / 確認沒問題，請用 Native 開始實作）
+/step3-tdd-implement
 ```
 
+* **自然語言替代說法**：`執行 step3`、`確認沒問題，請用 Native 開始實作`。
 * **自動觸發行為**：AI 會依 Plan 逐 Task 執行 TDD（Red → Green），嚴格遵守 `AGENTS.md` 規範（Lombok、`org.springframework.util`、`log.info`/`log.error`、`JpaRepository`/原生 SQL、僅寫核心商業邏輯測試），並自動跑完 `mvn -o test` 與合規掃描。
 
 ### 階段 4：最終驗收（Verification）
@@ -70,9 +72,10 @@ flowchart LR
 > 本步驟已封裝為專案 Skill（`.agents/skills/step4-handoff/SKILL.md`），不需手動貼長指令，直接說下面任一句即可觸發：
 
 ```text
-/step4-handoff（或：幫我整理 handoff）
+/step4-handoff
 ```
 
+* **自然語言替代說法**：`幫我整理 handoff`、`產出交接紀錄`、`記錄 AI 犯錯清單`。
 * **何時使用 `step4-handoff`**：
   1. **功能驗收完成、準備收工或開新功能前**：留存本次實作摘要、測試驗證結果與 **AI 犯錯／修正清單**，並檢查是否需沉澱進 `AGENTS.md`。
   2. **做到一半要暫停，或對話太長準備換新視窗接續時**：將目前進度與下一步存成檔案，方便下個對話無痛接手。
