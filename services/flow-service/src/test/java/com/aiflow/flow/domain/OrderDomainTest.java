@@ -49,14 +49,22 @@ class OrderDomainTest {
     }
 
     @Test
-    void shouldThrowWhenOrderAlreadyPaidOrFailed() {
-        OrderBusinessException paidEx = assertThrows(OrderBusinessException.class,
-                () -> OrderDomain.resolveNextStatus(OrderStatusEnum.PAID, PaymentCallbackStatusEnum.SUCCESS));
-        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, paidEx.getErrorCode());
+    void shouldReturnSameStatusWhenCallbackDuplicatesExistingResult() {
+        assertEquals(OrderStatusEnum.PAID,
+                OrderDomain.resolveNextStatus(OrderStatusEnum.PAID, PaymentCallbackStatusEnum.SUCCESS));
+        assertEquals(OrderStatusEnum.PAYMENT_FAILED,
+                OrderDomain.resolveNextStatus(OrderStatusEnum.PAYMENT_FAILED, PaymentCallbackStatusEnum.FAILED));
+    }
 
-        OrderBusinessException failedEx = assertThrows(OrderBusinessException.class,
-                () -> OrderDomain.resolveNextStatus(OrderStatusEnum.PAYMENT_FAILED, PaymentCallbackStatusEnum.FAILED));
-        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, failedEx.getErrorCode());
+    @Test
+    void shouldThrowWhenCallbackContradictsExistingStatus() {
+        OrderBusinessException paidThenFailedEx = assertThrows(OrderBusinessException.class,
+                () -> OrderDomain.resolveNextStatus(OrderStatusEnum.PAID, PaymentCallbackStatusEnum.FAILED));
+        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, paidThenFailedEx.getErrorCode());
+
+        OrderBusinessException failedThenSuccessEx = assertThrows(OrderBusinessException.class,
+                () -> OrderDomain.resolveNextStatus(OrderStatusEnum.PAYMENT_FAILED, PaymentCallbackStatusEnum.SUCCESS));
+        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, failedThenSuccessEx.getErrorCode());
     }
 
     @Test

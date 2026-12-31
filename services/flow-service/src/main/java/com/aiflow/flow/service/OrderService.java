@@ -115,6 +115,12 @@ public class OrderService {
         });
 
         OrderStatusEnum nextStatus = OrderDomain.resolveNextStatus(order.getStatus(), request.getPaymentStatus());
+        if (nextStatus == order.getStatus()) {
+            log.info("Idempotent duplicate payment callback ignored: orderNo={}, status={}",
+                    order.getOrderNo(), order.getStatus());
+            return OrderResponse.forPaymentCallback(order.getOrderNo(), order.getStatus());
+        }
+
         order.updateStatus(nextStatus);
         orderRepository.save(order);
 

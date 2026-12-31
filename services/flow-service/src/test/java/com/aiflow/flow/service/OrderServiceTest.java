@@ -229,7 +229,7 @@ class OrderServiceTest {
     }
 
     @Test
-    void shouldRejectDuplicatePaymentCallbackWithoutRestoringStock() {
+    void shouldReturnOkIdempotentlyWithoutRestoringStockWhenSameCallbackRepeated() {
         inventoryStore.setStock("PROD-001", 10);
         orderStore.saveEntity(OrderEntity.builder()
                 .orderNo("ORD-1003")
@@ -246,14 +246,50 @@ class OrderServiceTest {
                 .status(OrderStatusEnum.PAID)
                 .build());
 
-        OrderBusinessException failedDupEx = assertThrows(OrderBusinessException.class,
-                () -> orderService.handlePaymentCallback("ORD-1003", new PaymentCallbackRequest(PaymentCallbackStatusEnum.FAILED)));
-        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, failedDupEx.getErrorCode());
+        OrderResponse failedDupResp = orderService.handlePaymentCallback(
+                "ORD-1003", new PaymentCallbackRequest(PaymentCallbackStatusEnum.FAILED));
+        assertEquals("ORD-1003", failedDupResp.getOrderNo());
+        assertEquals(OrderStatusEnum.PAYMENT_FAILED, failedDupResp.getStatus());
 
-        OrderBusinessException paidDupEx = assertThrows(OrderBusinessException.class,
-                () -> orderService.handlePaymentCallback("ORD-1004", new PaymentCallbackRequest(PaymentCallbackStatusEnum.SUCCESS)));
-        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, paidDupEx.getErrorCode());
+        OrderResponse paidDupResp = orderService.handlePaymentCallback(
+                "ORD-1004", new PaymentCallbackRequest(PaymentCallbackStatusEnum.SUCCESS));
+        assertEquals("ORD-1004", paidDupResp.getOrderNo());
+        assertEquals(OrderStatusEnum.PAID, paidDupResp.getStatus());
 
+        assertEquals(0, orderStore.saveCallCount);
+        assertEquals(0, inventoryStore.restoreCallCount);
+        assertEquals(10, inventoryStore.getStock("PROD-001"));
+    }
+
+    @Test
+    void shouldRejectWhenPaymentCallbackContradictsExistingStatus() {
+        inventoryStore.setStock("PROD-001", 10);
+        orderStore.saveEntity(OrderEntity.builder()
+                .orderNo("ORD-1003")
+                .userId("USER-001")
+                .productId("PROD-001")
+                .quantity(2)
+                .status(OrderStatusEnum.PAYMENT_FAILED)
+                .build());
+        orderStore.saveEntity(OrderEntity.builder()
+                .orderNo("ORD-1004")
+                .userId("USER-001")
+                .productId("PROD-001")
+                .quantity(2)
+                .status(OrderStatusEnum.PAID)
+                .build());
+
+        OrderBusinessException paidThenFailedEx = assertThrows(OrderBusinessException.class,
+                () -> orderService.handlePaymentCallback("ORD-1004", new PaymentCallbackRequest(PaymentCallbackStatusEnum.FAILED)));
+        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, paidThenFailedEx.getErrorCode());
+
+        OrderBusinessException failedThenSuccessEx = assertThrows(OrderBusinessException.class,
+                () -> orderService.handlePaymentCallback("ORD-1003", new PaymentCallbackRequest(PaymentCallbackStatusEnum.SUCCESS)));
+        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, failedThenSuccessEx.getErrorCode());
+
+        assertEquals(OrderStatusEnum.PAID, orderStore.ordersByNo.get("ORD-1004").getStatus());
+        assertEquals(OrderStatusEnum.PAYMENT_FAILED, orderStore.ordersByNo.get("ORD-1003").getStatus());
+        assertEquals(0, orderStore.saveCallCount);
         assertEquals(0, inventoryStore.restoreCallCount);
         assertEquals(10, inventoryStore.getStock("PROD-001"));
     }
@@ -322,6 +358,7 @@ class OrderServiceTest {
 
         final Map<String, OrderEntity> ordersByNo = new HashMap<>();
         boolean throwOnSave = false;
+        int saveCallCount = 0;
 
         void saveEntity(OrderEntity entity) {
             ordersByNo.put(entity.getOrderNo(), entity);
@@ -333,6 +370,7 @@ class OrderServiceTest {
                     new Class<?>[]{OrderRepository.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "save" -> {
+                            saveCallCount++;
                             if (throwOnSave) {
                                 throw new RuntimeException("Simulated DB save error");
                             }

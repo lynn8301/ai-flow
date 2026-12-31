@@ -91,8 +91,9 @@
 1. **參數檢查**：使用 `StringUtils.hasText(orderNo)` 與 `ObjectUtils.isEmpty(callbackRequest)` / `callbackRequest.getPaymentStatus()` 檢查，不合法則 `log.error` 並拋出 `INVALID_REQUEST`。
 2. **查詢訂單**：呼叫 `orderRepository.findByOrderNo(orderNo)`；不存在則 `log.error` 並拋出 `ORDER_NOT_FOUND`。
 3. **領域狀態轉換檢查**（由 `OrderDomain` 封裝規則）：
-   * 只有 `PENDING_PAYMENT` 允許轉換為 `PAID` 或 `PAYMENT_FAILED`。
-   * 若目前狀態已非 `PENDING_PAYMENT`（包含重複 Callback）：記錄 `log.error` 並拋出 `OrderBusinessException(INVALID_ORDER_STATUS)`，**不修改狀態也不回補庫存**。
+   * 只有 `PENDING_PAYMENT` 會執行狀態寫入（轉為 `PAID` 或 `PAYMENT_FAILED`）。
+   * **相同結果重複 Callback（冪等重送）**：若訂單已為 `PAID` 且收到 `SUCCESS`，或已為 `PAYMENT_FAILED` 且收到 `FAILED`，以 `log.info` 記錄冪等略過並直接回傳 `200 OK`（**不修改 DB、絕不重複回補庫存**），避免金流平台因非 `2xx` 持續重送。
+   * **矛盾結果 Callback（狀態衝突）**：若已為 `PAID` 卻收到 `FAILED`，或已為 `PAYMENT_FAILED` 卻收到 `SUCCESS`，以 `log.error` 記錄完整上下文供人工對帳並拋出 `OrderBusinessException(INVALID_ORDER_STATUS)`（HTTP `409`，不改狀態也不異動庫存）。
 4. **更新狀態與庫存回補**：
    * `SUCCESS`：更新訂單狀態為 `PAID` 並儲存，`log.info` 記錄。
    * `FAILED`：更新訂單狀態為 `PAYMENT_FAILED` 並儲存，同時呼叫 `inventoryRepository.restoreStock(order.getProductId(), order.getQuantity())` 原子回補庫存，`log.info` 記錄。
@@ -152,7 +153,7 @@
 * **錯誤回應情境**：
   * `400 Bad Request`：`INVALID_REQUEST`（`orderNo` 為空或 `paymentStatus` 不合法／為空）
   * `404 Not Found`：`ORDER_NOT_FOUND`（查無訂單）
-  * `409 Conflict`：`INVALID_ORDER_STATUS`（訂單已非 `PENDING_PAYMENT`，拒絕重複或非法回調）
+  * `409 Conflict`：`INVALID_ORDER_STATUS`（訂單狀態與 Callback 結果矛盾，如已 `PAID` 卻收到 `FAILED`，拒絕異動並留存 `log.error` 供人工對帳；若為相同結果重複 Callback 則冪等回傳 `200 OK` 且不重複處理）
 
 ---
 

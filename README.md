@@ -85,7 +85,7 @@ mvn test
 # 若相依套件皆已快取，可使用離線模式加速：
 mvn -o test
 ```
-目前涵蓋 `adapter`（6 項）與 `flow-service`（25 項），共 31 項核心商業邏輯與安全驗簽單元測試。
+目前涵蓋 `adapter`（6 項）與 `flow-service`（27 項），共 33 項核心商業邏輯與安全驗簽單元測試。
 
 ### 2. 5 分鐘跑通 Quick Start（`dev` 環境）
 
@@ -159,7 +159,7 @@ mvn -o test
 * **必要安全 Header**：
   * `X-Timestamp`：Unix Epoch 秒數（容許時間誤差預設 ±300 秒，防重放攻擊）
   * `X-Signature`：`HMAC-SHA256(secret, "<X-Timestamp>.<orderNo>.<rawBody>")` 小寫 Hex 字串（`dev` 預設測試密鑰見 `deploy/dev/application-dev.yml`；`stg`/`prod` 透過環境變數 `PAYMENT_CALLBACK_SECRET` 注入，未設定則 Fail-Closed 拒絕）
-* `SUCCESS` 轉為 `PAID`；`FAILED` 轉為 `PAYMENT_FAILED` 並原子回補庫存；重複 Callback 拒絕回傳 `409 INVALID_ORDER_STATUS` 且不重複回補；驗簽失敗或過期回傳 `401 INVALID_CALLBACK_SIGNATURE`。
+* `SUCCESS` 轉為 `PAID`；`FAILED` 轉為 `PAYMENT_FAILED` 並原子回補庫存；**相同結果重複 Callback 採冪等回傳 `200 OK`（不寫 DB、不重複回補庫存，避免金流平台持續重送）**；**結果矛盾（如已 `PAID` 卻收到 `FAILED`）不改狀態並回傳 `409 INVALID_ORDER_STATUS`（留存 `log.error` 供人工對帳）**；驗簽失敗或過期回傳 `401 INVALID_CALLBACK_SIGNATURE`。
 
 ```json
 // Request
@@ -185,7 +185,8 @@ mvn -o test
 | `404` | `ORDER_NOT_FOUND` | 查無該 `orderNo` 訂單 |
 | `409` | `DUPLICATE_ORDER_REQUEST` | 防重時間窗（預設 5 秒）內重複送出相同下單請求 |
 | `409` | `INSUFFICIENT_STOCK` | 商品庫存不足 |
-| `409` | `INVALID_ORDER_STATUS` | 訂單非 `PENDING_PAYMENT` 狀態（例如重複收到支付 Callback） |
+| `409` | `INVALID_ORDER_STATUS` | 訂單狀態與 Callback 結果矛盾（如已 `PAID` 又收到 `FAILED`）；不改狀態並以 `log.error` 記錄供人工對帳 |
+| `500` | `INTERNAL_ERROR` | 未預期的系統內部錯誤 |
 | `503` | `DEDUP_SERVICE_UNAVAILABLE` | Redis 防重服務異常（Fail-Closed 拒絕下單） |
 
 ---
