@@ -192,6 +192,7 @@ mvn -o test
 ---
 
 ## 安全與交易設計重點
+* **使用者身分驗證（尚未實作）**：目前 `POST /api/v1/orders` 直接由 Request Body 接收 `userId`，尚未加上使用者認證與授權機制（例如 JWT / OAuth2 / API Gateway 統一驗權）；正式對外開放前須補齊身分驗證，並改由已驗證的身分上下文取得 `userId`，不可信任用戶端自行傳入。
 * **支付 Callback 驗簽防重放**：於 `OrderController` 接收原始 `rawBody` 後，先交由 `PaymentCallbackVerifier` 驗證 `X-Timestamp`（±300 秒）與 `HMAC-SHA256`（`MessageDigest.isEqual` 常數時間比對），通過後才反序列化進入業務層；`stg` / `prod` 未注入 `PAYMENT_CALLBACK_SECRET` 時強制拒絕（Fail-Closed）。
 * **Redis 鎖與 DB 交易邊界分離**：`OrderService.createOrder` 先在 DB 交易外取得 Redis 防重鎖，再以 `TransactionOperations` 僅包覆最小範圍的 DB 寫入（原生 SQL 原子扣庫存 + 儲存訂單）；若業務驗證失敗或 DB Commit 拋出例外，外層統一釋放 Redis 鎖，避免 DB 連線被 Redis I/O 拖長佔用。
 * **JPA 快取同步**：`InventoryRepository` 的原生 SQL 庫存扣減與回補均啟用 `@Modifying(clearAutomatically = true, flushAutomatically = true)`，避免同交易內讀到過期的一級快取庫存。
