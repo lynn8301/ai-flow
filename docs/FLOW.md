@@ -8,10 +8,9 @@
 
 ```mermaid
 flowchart LR
-    S1["1. Brainstorming (釐清需求與方案)"] --> S2["2. Spec Approved (產出並核准 Spec)"]
-    S2 --> S3["3. Writing Plans (拆解實作計畫)"]
-    S3 --> S4["4. TDD Implementation (照表實作與測試)"]
-    S4 --> S5["5. Verification (Diff 審查與 mvn test)"]
+    S1["階段 1: Brainstorming & Spec Approved (釐清需求並核准 Spec)"] --> S2["階段 2: Writing Plans (拆解實作計畫)"]
+    S2 --> S3["階段 3: TDD Implementation (照表實作與測試)"]
+    S3 --> S4["階段 4: Verification & Handoff (Diff 審查、mvn test 與交接)"]
 ```
 
 | 產出項目 | 存放位置 | 說明 |
@@ -24,7 +23,7 @@ flowchart LR
 | Spec 範本 | `docs/spec-template.md` | 所有新功能規格書統一套用 |
 | 設計規格書（Spec） | `docs/superpowers/specs/` | Brainstorming 定案後產出，核准前不寫程式碼 |
 | 實作計畫（Plan） | `docs/superpowers/plans/` | Spec 核准後產出，列出每個小任務與測試步驟 |
-| 執行期進度帳本 | `.superpowers/sdd/` | Superpowers 暫存工作區（已列 `.gitignore`，完成後清除） |
+| 執行期進度帳本 | `.superpowers/sdd/` | Superpowers 暫存工作區（已列 `.gitignore`，屬 `AGENTS.md` 刪檔規範例外，完成後自動清除） |
 | 交接紀錄（選用） | `docs/handoffs/` | 需進 Git 保存的跨對話／跨成員／雙 AI 交接摘要 |
 
 ---

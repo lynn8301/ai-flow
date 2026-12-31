@@ -204,7 +204,7 @@ mvn -o test
 
 本專案所有變更須遵守 [AGENTS.md](./AGENTS.md)，完整步驟與說明詳見 [docs/FLOW.md](./docs/FLOW.md)。開發新功能時可直接使用四個專案 Skill 依序推進：
 
-1. **階段 1（需求釐清與產出 Spec）**：輸入 `我想開發一個新功能：<簡述想法>` 或 `/step1-new-feature-spec`
-2. **階段 2（核准 Spec 並產出計畫）**：輸入 `/step2-writing-plans`（或 `執行 step2`）
-3. **階段 3（依計畫 TDD 實作與驗證）**：輸入 `/step3-tdd-implement`（或 `執行 step3`）
-4. **階段 4（收尾交接與 AI 犯錯清單）**：輸入 `/step4-handoff`（或 `幫我整理 handoff`）
+1. **階段 1（Brainstorming 與 Spec 核准）**：輸入 `我想開發一個新功能：<簡述想法>` 或 `/step1-new-feature-spec`
+2. **階段 2（Writing Plans 產出計畫）**：輸入 `/step2-writing-plans`（或 `執行 step2`）
+3. **階段 3（TDD 實作與測試）**：輸入 `/step3-tdd-implement`（或 `執行 step3`）
+4. **階段 4（最終驗收與收尾交接）**：先對照 Spec 與 `AGENTS.md` 審查 `git diff` 並執行 `mvn test` 驗收，確認通過後輸入 `/step4-handoff`（或 `幫我整理 handoff`）產出交接與 AI 犯錯清單

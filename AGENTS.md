@@ -87,7 +87,7 @@
   * **避免撰寫不必要的低價值測試**（例如純 Getter/Setter、單純 DTO 映射或無邏輯的 boilerplate 程式碼），保持測試精簡且具維護性。
 
 ## 8. 規格與開發流程（Superpowers Flow）
-* **標準開發順序**：新增功能或進行非微調變更前，依循 `Brainstorming` → `Spec Approved` → `Writing Plans` → `TDD Implementation` → `Verification` 流程，設計規格書未獲核准前不得開始實作。
+* **標準開發順序（4 階段對應 `step1`～`step4`）**：新增功能或進行非微調變更前，依循 **`階段 1：Brainstorming & Spec Approved` → `階段 2：Writing Plans` → `階段 3：TDD Implementation` → `階段 4：Verification & Handoff`** 流程，設計規格書未獲核准前不得開始實作。
 * **文件範本與路徑**：
   * 撰寫設計規格書時統一套用 `docs/spec-template.md`，產出存放於 `docs/superpowers/specs/`。
   * 實作計畫存放於 `docs/superpowers/plans/`。
@@ -100,5 +100,5 @@
 * **禁止新增未核准的套件**：不得擅自在建置設定檔（如 `pom.xml` 或 `build.gradle`）中加入未經明確同意的新相依套件或第三方函式庫。若確實有需求，必須先說明理由並取得核准。
 * **禁止擅自修改 API 介面**：不得未經確認就變更既有 API 的路徑（URL）、HTTP Method、請求／回應欄位名稱、資料型別或錯誤格式，以避免破壞微服務間或前端的契約相容性。
 * **禁止使用 `RestTemplate`**：呼叫外部 API 一律透過基於 `java.net.http.HttpClient` 的通用呼叫工具處理。
-* **禁止未經同意刪除或搬移檔案與資料夾**：未取得明確同意前，不得刪除、重新命名或搬移任何既有檔案與資料夾。
-* **新增檔案或資料夾前必須先取得核准**：需要新增檔案或資料夾時，須先列出預計新增的清單與理由，等待人類確認通過後再執行建立。
+* **禁止未經同意刪除或搬移檔案與資料夾**：未取得明確同意前，不得刪除、重新命名或搬移任何既有檔案與資料夾（例外：已列 `.gitignore` 的暫存與編譯產物目錄，如 `target/`、`.superpowers/sdd/`，可依建置或 Superpowers 流程自動清理，不在此限）。
+* **新增檔案或資料夾前必須先取得核准**：需要新增檔案或資料夾時，須先列出預計新增的清單與理由，等待人類確認通過後再執行建立（核准認定：人類主動觸發 `/step2-writing-plans`、`/step4-handoff` 時，即視同授權建立該步驟之 Plan 或 Handoff 檔；核准 Spec／Plan 內的 File Plan 後，即視同授權建立清單內檔案；惟階段 1 建立 Spec 檔前或任何清單外之新增檔案，仍須先列清單與理由取得確認）。
