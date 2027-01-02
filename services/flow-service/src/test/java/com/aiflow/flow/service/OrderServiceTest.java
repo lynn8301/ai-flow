@@ -301,6 +301,47 @@ class OrderServiceTest {
         assertEquals(OrderErrorCodeEnum.ORDER_NOT_FOUND, ex.getErrorCode());
     }
 
+    @Test
+    void shouldNotRestoreStockTwiceWhenConcurrentFailedCallbackLosesRace() {
+        inventoryStore.setStock("PROD-001", 10);
+        orderStore.saveEntity(OrderEntity.builder()
+                .orderNo("ORD-1005")
+                .userId("USER-001")
+                .productId("PROD-001")
+                .quantity(2)
+                .status(OrderStatusEnum.PENDING_PAYMENT)
+                .build());
+        orderStore.concurrentStatusOnUpdate = OrderStatusEnum.PAYMENT_FAILED;
+
+        OrderResponse response = orderService.handlePaymentCallback(
+                "ORD-1005", new PaymentCallbackRequest(PaymentCallbackStatusEnum.FAILED));
+
+        assertEquals("ORD-1005", response.getOrderNo());
+        assertEquals(OrderStatusEnum.PAYMENT_FAILED, response.getStatus());
+        assertEquals(0, inventoryStore.restoreCallCount);
+        assertEquals(10, inventoryStore.getStock("PROD-001"));
+    }
+
+    @Test
+    void shouldThrowConflictWhenConcurrentFailedCallbackLosesToPaid() {
+        inventoryStore.setStock("PROD-001", 8);
+        orderStore.saveEntity(OrderEntity.builder()
+                .orderNo("ORD-1006")
+                .userId("USER-001")
+                .productId("PROD-001")
+                .quantity(2)
+                .status(OrderStatusEnum.PENDING_PAYMENT)
+                .build());
+        orderStore.concurrentStatusOnUpdate = OrderStatusEnum.PAID;
+
+        OrderBusinessException ex = assertThrows(OrderBusinessException.class,
+                () -> orderService.handlePaymentCallback("ORD-1006", new PaymentCallbackRequest(PaymentCallbackStatusEnum.FAILED)));
+
+        assertEquals(OrderErrorCodeEnum.INVALID_ORDER_STATUS, ex.getErrorCode());
+        assertEquals(0, inventoryStore.restoreCallCount);
+        assertEquals(8, inventoryStore.getStock("PROD-001"));
+    }
+
     private static class StubTransactionOperations implements TransactionOperations {
 
         private final List<String> eventLog;
@@ -359,6 +400,7 @@ class OrderServiceTest {
         final Map<String, OrderEntity> ordersByNo = new HashMap<>();
         boolean throwOnSave = false;
         int saveCallCount = 0;
+        OrderStatusEnum concurrentStatusOnUpdate = null;
 
         void saveEntity(OrderEntity entity) {
             ordersByNo.put(entity.getOrderNo(), entity);
@@ -379,6 +421,25 @@ class OrderServiceTest {
                             yield entity;
                         }
                         case "findByOrderNo" -> Optional.ofNullable(ordersByNo.get((String) args[0]));
+                        case "updateStatusIfMatch" -> {
+                            String orderNo = (String) args[0];
+                            String expectedStatus = (String) args[1];
+                            String nextStatus = (String) args[2];
+                            OrderEntity existing = ordersByNo.get(orderNo);
+                            if (existing == null) {
+                                yield 0;
+                            }
+                            if (concurrentStatusOnUpdate != null) {
+                                existing.updateStatus(concurrentStatusOnUpdate);
+                                concurrentStatusOnUpdate = null;
+                                yield 0;
+                            }
+                            if (!existing.getStatus().name().equals(expectedStatus)) {
+                                yield 0;
+                            }
+                            existing.updateStatus(OrderStatusEnum.valueOf(nextStatus));
+                            yield 1;
+                        }
                         default -> throw new UnsupportedOperationException("Unexpected method: " + method.getName());
                     }
             );

@@ -121,8 +121,26 @@ public class OrderService {
             return OrderResponse.forPaymentCallback(order.getOrderNo(), order.getStatus());
         }
 
-        order.updateStatus(nextStatus);
-        orderRepository.save(order);
+        int updatedRows = orderRepository.updateStatusIfMatch(
+                order.getOrderNo(),
+                OrderStatusEnum.PENDING_PAYMENT.name(),
+                nextStatus.name()
+        );
+        if (updatedRows == 0) {
+            OrderEntity latestOrder = orderRepository.findByOrderNo(normalizedOrderNo).orElseThrow(() -> {
+                log.error("Order not found after concurrent payment callback race: orderNo={}", normalizedOrderNo);
+                return new OrderBusinessException(OrderErrorCodeEnum.ORDER_NOT_FOUND, "Order not found: " + normalizedOrderNo);
+            });
+            if (latestOrder.getStatus() == OrderStatusEnum.PENDING_PAYMENT) {
+                log.error("Concurrent payment callback lost status update race for orderNo={}", normalizedOrderNo);
+                throw new OrderBusinessException(OrderErrorCodeEnum.INVALID_ORDER_STATUS,
+                        "Concurrent payment callback conflict for order: " + normalizedOrderNo);
+            }
+            OrderDomain.resolveNextStatus(latestOrder.getStatus(), request.getPaymentStatus());
+            log.info("Concurrent duplicate payment callback ignored without modifying stock: orderNo={}, status={}",
+                    latestOrder.getOrderNo(), latestOrder.getStatus());
+            return OrderResponse.forPaymentCallback(latestOrder.getOrderNo(), latestOrder.getStatus());
+        }
 
         if (nextStatus == OrderStatusEnum.PAYMENT_FAILED) {
             inventoryRepository.restoreStock(order.getProductId(), order.getQuantity());
@@ -132,7 +150,7 @@ public class OrderService {
             log.info("Payment succeeded and order marked PAID: orderNo={}", order.getOrderNo());
         }
 
-        return OrderResponse.forPaymentCallback(order.getOrderNo(), order.getStatus());
+        return OrderResponse.forPaymentCallback(order.getOrderNo(), nextStatus);
     }
 
     private String generateOrderNo() {
