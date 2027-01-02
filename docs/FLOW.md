@@ -37,7 +37,7 @@ flowchart LR
 我想開發一個新功能：<用一兩句話描述你想做什麼，例如：在 flow-service 新增建立流程的 API，建立成功後呼叫外部通知服務>
 ```
 
-* **自動觸發行為**：AI 會自動套用 `step1-new-feature-spec` Skill，依序讀取 `AGENTS.md` → 啟動 Superpowers `brainstorming` 一問一答釐清需求與方案權衡 → 定案後套用 `docs/spec-template.md` 產出 Spec 到 `docs/superpowers/specs/`（核准前不會寫任何程式碼）。
+* **自動觸發行為**：AI 會自動套用 `step1-new-feature-spec` Skill，依序讀取 `AGENTS.md` → 啟動 Superpowers `brainstorming` 一問一答釐清需求與方案權衡 → 定案後先列出預計新增的 Spec 檔名與理由，經確認後套用 `docs/spec-template.md` 產出 Spec 到 `docs/superpowers/specs/`（核准前不會寫任何程式碼）。
 * **手動指定（備用）**：若想強制指定，也可以直接輸入 `/step1-new-feature-spec` 或「用 `step1-new-feature-spec` 開發...」。
 
 ### 階段 2：核准 Spec → 產出實作計畫（自動觸發 `step2-writing-plans` Skill）
@@ -58,13 +58,13 @@ flowchart LR
 ```
 
 * **自然語言替代說法**：`執行 step3`、`確認沒問題，請用 Native 開始實作`。
-* **自動觸發行為**：AI 會依 Plan 逐 Task 執行 TDD（Red → Green），嚴格遵守 `AGENTS.md` 規範（Lombok、`org.springframework.util`、`log.info`/`log.error`、`JpaRepository`/原生 SQL、僅寫核心商業邏輯測試），並自動跑完 `mvn -o test` 與合規掃描。
+* **自動觸發行為**：AI 會依 Plan 逐 Task 執行 TDD（Red → Green），嚴格遵守 `AGENTS.md` 規範（Lombok、`org.springframework.util`、`log.info`/`log.error`、`JpaRepository`/原生 SQL、僅寫核心商業邏輯測試），並自動跑完 `mvn -o test`（若因相依套件未快取而失敗，改用 `mvn test`）與合規掃描。
 
 ### 階段 4：最終驗收（Verification）
-> 實作完成後，透過 `git diff` 與實際執行測試做最後把關：
+> 實作完成後，透過變更審查與實際執行測試做最後把關：
 
 ```text
-請對照 docs/superpowers/specs/<檔名>.md 與 AGENTS.md 審查目前的 git diff，確認 API 契約、禁止事項與商業邏輯測試都合規，並實際執行 mvn test 驗證全部通過。
+請對照 docs/superpowers/specs/<檔名>.md 與 AGENTS.md，審查目前分支相對於 main 的所有變更（包含已 commit、未 commit 與未追蹤的新檔案），先列出異動檔案清單，再確認 API 契約、禁止事項與商業邏輯測試都合規，並實際執行 mvn test 驗證全部通過。
 ```
 
 ### 階段 4 收尾／交接（自動觸發 `step4-handoff` Skill）
@@ -85,6 +85,7 @@ flowchart LR
 
 ## 例外原則（小修改免走全套）
 * 若僅為極小幅度的修正（例如修正單一錯誤訊息文字、修 typo、單行邏輯微調），直接說明修改需求即可，不需要跑完整 Brainstorming 與 Spec 流程。
+* 小修改若涉及商業邏輯，仍須補齊或更新對應測試，並執行 `mvn test` 通過。
 * 只要涉及**新增功能、新增檔案／資料夾、變更 API 或新增相依套件**，一律依本流程與 `AGENTS.md` 執行。
 
 ---

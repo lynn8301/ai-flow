@@ -15,8 +15,8 @@ description: >-
 
 1. **蒐集最新事實（不憑記憶猜測）**
    * 確認對應的 Spec（`docs/superpowers/specs/`）與 Plan（`docs/superpowers/plans/`）進度。
-   * 執行或確認最新的全專案測試結果（`mvn -o test`）與 `AGENTS.md` 合規掃描（無 `RestTemplate`、`log.warn`、`LoggerFactory` 或未核准套件）。
-   * 若專案已初始化 Git，檢查 `git status` 與近期 `git log -n 5 --oneline` 作為交接基準點。
+   * 執行或確認最新的全專案測試結果（`mvn -o test`；若相依套件未快取則改用 `mvn test`）與 `AGENTS.md` 合規掃描（無 `RestTemplate`、`log.warn`、`LoggerFactory` 或未核准套件）。
+   * 若專案已初始化 Git，檢查目前分支相對於 `main` 的所有變更（含已 commit 的 `git diff main...HEAD`、未 commit 的 `git diff` 與未追蹤新檔 `git status`）及近期 `git log -n 5 --oneline` 作為交接基準點。
 
 2. **整理固定結構的交接內容**
    交接文件須涵蓋以下五個區塊：

@@ -23,12 +23,12 @@ description: >-
    * 實作過程嚴格遵守 `AGENTS.md`：
      * **Lombok 慣例**：Bean 用 `@RequiredArgsConstructor` + `@Slf4j`；含欄位 Enum 用 `@Getter` + `@RequiredArgsConstructor`；DTO 預設 `class` + `@Data` + `@Builder`（僅繼承時改 `@SuperBuilder`）；Entity 用 `@Getter` + `@Builder` + `@NoArgsConstructor(access = PROTECTED)` + `@AllArgsConstructor(access = PRIVATE)`（禁用 `@Data`）。
      * **驗證與日誌**：優先使用 `org.springframework.util`；僅用 `log.info` 與 `log.error`（禁用 `log.warn` 與手寫 `LoggerFactory`）。
-     * **資料與外部呼叫**：`JpaRepository` 優先、效能考量再改原生 SQL；外部呼叫統一走 `adapter`（禁用 `RestTemplate`）。
+     * **資料與外部呼叫**：`JpaRepository` 優先、效能／併發考量再改原生 SQL；外部呼叫統一走 `adapter`（禁用 `RestTemplate`）。
      * **測試範圍**：聚焦 `service/` 與 `domain/` 核心商業邏輯與邊界條件；優先使用純 Java Stub / `Proxy` 避免 JDK 21 Mockito self-attach 問題；不寫低價值 Getter/Setter 測試。
      * **禁止事項**：不擅自新增未核准套件、不擅自修改已鎖定的 API 契約、不建立或刪除 Plan 外的檔案。
 
 3. **全專案驗證與合規掃描**
-   * 執行 `mvn -o test`（如新增套件尚未快取再視需要下載）確認所有模組編譯與測試 100% 通過。
+   * 執行 `mvn -o test`（若因相依套件未快取而失敗，改用 `mvn test`）確認所有模組編譯與測試 100% 通過。
    * 掃描原始碼確認無殘留 `LoggerFactory`、`RestTemplate`、`log.warn`。
    * 更新對應 Spec 檢核表的 `Step 4：TDD Implementation` 與 `Step 5：Verification`。
 

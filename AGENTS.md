@@ -55,7 +55,7 @@
 
 ## 2. 資料存取（Repository）規範
 * **預設使用 `JpaRepository`**：Repository 層統一繼承 Spring Data JPA 的 `JpaRepository`。
-* **查詢策略與效能權衡**：實作資料查詢時，**優先評估是否能透過 `JpaRepository` 既有方法或查詢機制達成**；若有明顯效能考量或複雜查詢需求，再改用**原生 SQL（Native SQL）**處理。
+* **查詢策略與效能權衡**：實作資料查詢時，**優先評估是否能透過 `JpaRepository` 既有方法或查詢機制達成**；若有明顯效能考量、併發控制（如庫存原子扣減／條件更新）或複雜查詢需求，再改用**原生 SQL（Native SQL）**處理。
 * **原生 SQL 異動快取同步**：使用原生 SQL 執行 `UPDATE` / `DELETE` 異動時，須搭配 **`@Modifying(clearAutomatically = true, flushAutomatically = true)`**，避免同交易內讀到過期的 JPA 一級快取。
 
 ## 3. 命名規範
@@ -102,3 +102,4 @@
 * **禁止使用 `RestTemplate`**：呼叫外部 API 一律透過基於 `java.net.http.HttpClient` 的通用呼叫工具處理。
 * **禁止未經同意刪除或搬移檔案與資料夾**：未取得明確同意前，不得刪除、重新命名或搬移任何既有檔案與資料夾（例外：已列 `.gitignore` 的暫存與編譯產物目錄，如 `target/`、`.superpowers/sdd/`，可依建置或 Superpowers 流程自動清理，不在此限）。
 * **新增檔案或資料夾前必須先取得核准**：需要新增檔案或資料夾時，須先列出預計新增的清單與理由，等待人類確認通過後再執行建立（核准認定：人類主動觸發 `/step2-writing-plans`、`/step4-handoff` 時，即視同授權建立該步驟之 Plan 或 Handoff 檔；核准 Spec／Plan 內的 File Plan 後，即視同授權建立清單內檔案；惟階段 1 建立 Spec 檔前或任何清單外之新增檔案，仍須先列清單與理由取得確認）。
+* **禁止洩漏機密資料**：密碼、金鑰、Token 不得寫入程式碼、`deploy/` 設定檔或 log；`dev` 僅可使用無實際權限的測試值（本專案目前為 side project 練習，先聚焦 `dev` 環境；未來若啟用 `stg` / `prod` 一律以環境變數注入）。
