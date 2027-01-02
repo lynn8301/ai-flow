@@ -4,6 +4,7 @@ import com.aiflow.flow.enums.OrderErrorCodeEnum;
 import com.aiflow.flow.exception.OrderBusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -115,5 +116,34 @@ class PaymentCallbackVerifierTest {
         String upperBoundTs = String.valueOf(FIXED_EPOCH_SEC + 300L);
         String upperSig = verifier.computeSignature(upperBoundTs, "ORD-1001", body);
         assertDoesNotThrow(() -> verifier.verify("ORD-1001", upperBoundTs, upperSig, body));
+    }
+
+    @Test
+    void shouldFailFastAtStartupWhenSecretMissingInStgOrProd() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochSecond(FIXED_EPOCH_SEC), ZoneOffset.UTC);
+
+        MockEnvironment stgEnv = new MockEnvironment().withProperty("spring.profiles.active", "stg");
+        stgEnv.setActiveProfiles("stg");
+        assertThrows(IllegalStateException.class,
+                () -> new PaymentCallbackVerifier("   ", 300L, fixedClock, stgEnv));
+
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        assertThrows(IllegalStateException.class,
+                () -> new PaymentCallbackVerifier("", 300L, fixedClock, prodEnv));
+    }
+
+    @Test
+    void shouldAllowStartupWhenSecretConfiguredInProd() {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochSecond(FIXED_EPOCH_SEC), ZoneOffset.UTC);
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+
+        PaymentCallbackVerifier prodVerifier = new PaymentCallbackVerifier(TEST_SECRET, 300L, fixedClock, prodEnv);
+        String ts = String.valueOf(FIXED_EPOCH_SEC);
+        String body = "{\"paymentStatus\":\"SUCCESS\"}";
+        String sig = prodVerifier.computeSignature(ts, "ORD-1001", body);
+
+        assertDoesNotThrow(() -> prodVerifier.verify("ORD-1001", ts, sig, body));
     }
 }

@@ -5,6 +5,8 @@ import com.aiflow.flow.exception.OrderBusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -30,14 +32,23 @@ public class PaymentCallbackVerifier {
     @Autowired
     public PaymentCallbackVerifier(
             @Value("${payment.callback.secret:}") String secret,
-            @Value("${payment.callback.allowed-skew-seconds:300}") long allowedSkewSeconds) {
-        this(secret, allowedSkewSeconds, Clock.systemUTC());
+            @Value("${payment.callback.allowed-skew-seconds:300}") long allowedSkewSeconds,
+            Environment environment) {
+        this(secret, allowedSkewSeconds, Clock.systemUTC(), environment);
     }
 
     PaymentCallbackVerifier(String secret, long allowedSkewSeconds, Clock clock) {
+        this(secret, allowedSkewSeconds, clock, null);
+    }
+
+    PaymentCallbackVerifier(String secret, long allowedSkewSeconds, Clock clock, Environment environment) {
         this.secret = secret;
         this.allowedSkewSeconds = allowedSkewSeconds > 0 ? allowedSkewSeconds : DEFAULT_ALLOWED_SKEW_SECONDS;
         this.clock = clock != null ? clock : Clock.systemUTC();
+        if (environment != null && environment.acceptsProfiles(Profiles.of("stg", "prod")) && !StringUtils.hasText(secret)) {
+            log.error("PAYMENT_CALLBACK_SECRET must be configured when running with stg or prod profile");
+            throw new IllegalStateException("PAYMENT_CALLBACK_SECRET must be configured in stg/prod profile");
+        }
     }
 
     public void verify(String orderNo, String timestampHeader, String signatureHeader, String rawBody) {

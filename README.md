@@ -85,7 +85,7 @@ mvn test
 # 若相依套件皆已快取，可使用離線模式加速：
 mvn -o test
 ```
-目前涵蓋 `adapter`（6 項）與 `flow-service`（27 項），共 33 項核心商業邏輯與安全驗簽單元測試。
+目前涵蓋 `adapter`（6 項）與 `flow-service`（31 項），共 37 項核心商業邏輯與安全驗簽單元測試。
 
 ### 2. 5 分鐘跑通 Quick Start（`dev` 環境）
 
@@ -158,7 +158,7 @@ mvn -o test
 * `POST /api/v1/orders/{orderNo}/payment-callback`（成功回傳 `200 OK`）
 * **必要安全 Header**：
   * `X-Timestamp`：Unix Epoch 秒數（容許時間誤差預設 ±300 秒，防重放攻擊）
-  * `X-Signature`：`HMAC-SHA256(secret, "<X-Timestamp>.<orderNo>.<rawBody>")` 小寫 Hex 字串（`dev` 預設測試密鑰見 `deploy/dev/application-dev.yml`；`stg`/`prod` 透過環境變數 `PAYMENT_CALLBACK_SECRET` 注入，未設定則 Fail-Closed 拒絕）
+  * `X-Signature`：`HMAC-SHA256(secret, "<X-Timestamp>.<orderNo>.<rawBody>")` 小寫 Hex 字串（`dev` 預設測試密鑰見 `deploy/dev/application-dev.yml`；`stg`/`prod` 透過環境變數 `PAYMENT_CALLBACK_SECRET` 注入，未設定時服務啟動即 Fail-Fast 失敗）
 * `SUCCESS` 轉為 `PAID`；`FAILED` 轉為 `PAYMENT_FAILED` 並原子回補庫存；**相同結果重複 Callback 採冪等回傳 `200 OK`（不寫 DB、不重複回補庫存，避免金流平台持續重送）**；**結果矛盾（如已 `PAID` 卻收到 `FAILED`）不改狀態並回傳 `409 INVALID_ORDER_STATUS`（留存 `log.error` 供人工對帳）**；驗簽失敗或過期回傳 `401 INVALID_CALLBACK_SIGNATURE`。
 
 ```json
@@ -193,10 +193,10 @@ mvn -o test
 
 ## 安全與交易設計重點
 * **使用者身分驗證（尚未實作）**：目前 `POST /api/v1/orders` 直接由 Request Body 接收 `userId`，尚未加上使用者認證與授權機制（例如 JWT / OAuth2 / API Gateway 統一驗權）；正式對外開放前須補齊身分驗證，並改由已驗證的身分上下文取得 `userId`，不可信任用戶端自行傳入。
-* **支付 Callback 驗簽防重放**：於 `OrderController` 接收原始 `rawBody` 後，先交由 `PaymentCallbackVerifier` 驗證 `X-Timestamp`（±300 秒）與 `HMAC-SHA256`（`MessageDigest.isEqual` 常數時間比對），通過後才反序列化進入業務層；`stg` / `prod` 未注入 `PAYMENT_CALLBACK_SECRET` 時強制拒絕（Fail-Closed）。
+* **支付 Callback 驗簽防重放**：於 `OrderController` 接收原始 `rawBody` 後，先交由 `PaymentCallbackVerifier` 驗證 `X-Timestamp`（±300 秒）與 `HMAC-SHA256`（`MessageDigest.isEqual` 常數時間比對），通過後才反序列化進入業務層；`stg` / `prod` 未注入 `PAYMENT_CALLBACK_SECRET` 時服務啟動即失敗（Fail-Fast），避免線上靜默全回 `401`。
 * **Redis 鎖與 DB 交易邊界分離**：`OrderService.createOrder` 先在 DB 交易外取得 Redis 防重鎖，再以 `TransactionOperations` 僅包覆最小範圍的 DB 寫入（原生 SQL 原子扣庫存 + 儲存訂單）；若業務驗證失敗或 DB Commit 拋出例外，外層統一釋放 Redis 鎖，避免 DB 連線被 Redis I/O 拖長佔用。
 * **JPA 快取同步**：`InventoryRepository` 的原生 SQL 庫存扣減與回補均啟用 `@Modifying(clearAutomatically = true, flushAutomatically = true)`，避免同交易內讀到過期的一級快取庫存。
-* **日誌分級與告警備註（刻意設計）**：依 [AGENTS.md](./AGENTS.md) 規範，本專案刻意僅採 `log.info` 與 `log.error`（不使用 `log.warn`），因此庫存不足、重複下單、驗簽失敗等可預期業務拒絕亦會以 `log.error` 記錄以便追蹤。正式環境串接監控告警時，請依錯誤碼（如區分業務錯誤碼與 `INTERNAL_ERROR` / `5xx`）設定規則，避免單純依 `ERROR` 等級造成誤告警。
+* **日誌分級與告警備註（刻意設計）**：依 [AGENTS.md](./AGENTS.md) 規範，本專案刻意僅採 `log.info` 與 `log.error`（不使用 `log.warn`），因此庫存不足、重複下單、驗簽失敗等可預期業務拒絕亦會以 `log.error` 記錄以便追蹤。正式環境串接監控告警時，除針對 `INTERNAL_ERROR` / `5xx` 告警外，**亦須對 `409 INVALID_ORDER_STATUS`（付款結果矛盾）單獨設定告警通知人工對帳**，並排除一般業務拒絕以避免誤告警。
 
 ---
 
